@@ -4,6 +4,8 @@ Blockify turns photos into mosaics made of 16×16 Minecraft block textures. It
 resizes the input, matches each pixel to the closest texture by RGB color, and
 saves the result as a PNG. Nearly transparent pixels are left transparent.
 
+This is a Python port of [chasecrampton/blockify](https://github.com/chasecrampton/blockify).
+
 ## Setup
 
 From the project directory, create a Python virtual environment and install
