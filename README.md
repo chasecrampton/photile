@@ -1,6 +1,16 @@
 # Photile
 
-Photile turns images into a mosaic of other pictures
+Photile turns a photo into a mosaic of other photos.
 
-Photile grew out of [Blockify](https://github.com/chasecrampton/blockify).
-The Python port can still be seen on the [blockify](https://github.com/chasecrampton/photile/tree/blockify) branch of this repository.
+### About Photile (*formerly Blockify*)
+
+Photile started as a challenge for myself trying to port my old project, [Blockify](https://github.com/chasecrampton/blockify), to Python in under an hour.
+That hour turned into two, and then four, but I did it, and more efficiently than its old JavaScript counterpart.
+While it has many benefits, I believe vibecoding takes the fun out of programming and so this project gave me a chance to find enjoyment in programming again.
+The original Python port can still be seen on the [`/blockify`](https://github.com/chasecrampton/photile/tree/blockify) branch of this repository.
+Now, Photile doesn't just replace pixels with Minecraft blocks, but rather any images of your choosing.
+
+## TODO
+
+- handle differently sized images
+  - resize or tile based on image size

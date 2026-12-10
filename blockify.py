@@ -21,7 +21,7 @@ def color_diff(a, b):
     dr = a[0] - b[0]
     dg = a[1] - b[1]
     db = a[2] - b[2]
-    return dr * dr + dg * dg + db * db
+    return (dr ** 2) + (dg ** 2) + (db ** 2)
 
 def blockify(image_filepath: str, size: int = 256, mode: Literal["mean", "median"] ="mean"):
     texture_avgs = load_averages_json(f"average_colors_{mode}.jsonl")
