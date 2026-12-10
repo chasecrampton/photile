@@ -2,7 +2,7 @@
 
 Photile turns a photo into a mosaic of other photos.
 
-### About Photile (*formerly Blockify*)
+### About Photile (*formerly [Blockify](https://github.com/chasecrampton/blockify)*)
 
 Photile started as a challenge for myself trying to port my old project, [Blockify](https://github.com/chasecrampton/blockify), to Python in under an hour.
 That hour turned into two, and then four, but I did it, and more efficiently than its old JavaScript counterpart.
