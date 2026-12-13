@@ -14,3 +14,4 @@ Now, Photile doesn't just replace pixels with Minecraft blocks, but rather any i
 
 - handle differently sized images
   - resize or tile based on image size
+- option to fill background with "average" color

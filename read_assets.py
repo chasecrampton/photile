@@ -56,7 +56,7 @@ if __name__ == "__main__":
 
             with Image.open(files[i]) as im:
                 if im.size == (16, 16): # only 16x16 for simplicity sake
-                    print(f"({i+1}/{num_files}) ", im.filename) # type: ignore
+                    print(f"({i+1}/{num_files}) ", im.filename)
 
                     im = im.convert("RGBA")
 
