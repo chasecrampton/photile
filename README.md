@@ -10,6 +10,13 @@ While it has many benefits, I believe vibecoding takes the fun out of programmin
 The original Python port can still be seen on the [`/blockify`](https://github.com/chasecrampton/photile/tree/blockify) branch of this repository.
 Now, Photile doesn't just replace pixels with Minecraft blocks, but rather any images of your choosing.
 
+### AI's Fingerprint
+
+The goal of this project was to program the entire project without AI's help.
+I did that, with an asterick.
+I didn't have AI write any of my code for me, but I did have it help me make design and functionality chioces.
+I personally believe that's what AI is here for: create *with* us, not *for* us.
+
 ## TODO
 
 - handle differently sized images

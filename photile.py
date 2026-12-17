@@ -5,7 +5,7 @@ import json
 
 from typing import Literal
 
-from folder.Tiles import Tiles
+from Tiles import Tiles
 
 def photile(assets: Tiles):
     pass

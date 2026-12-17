@@ -105,14 +105,17 @@ class Tiles:
         return self.palettes
 
     @validate_call
-    def build_palette(self, image_dir: Path, method: tuple[PaletteMethod, ...] | Method = "median", recursive: bool | None = None, quiet: bool = True):
+    def build_palette(self, image_dir: Path, method: tuple[PaletteMethod, ...] | Method = "median", recursive: bool | None = None, skip_trans = True, quiet: bool = True):
+        """
+        Reads a directory of images and builds a palette of the average colors based off of it
+        """
+        
         # if something passed, use it
         # if nothing passed, use self.recursive
         # if no self.recursive, use True
-
         recv: bool
         if recursive is not None: recv = recursive # value passed
-        elif self.recursive is not None: recv = self.recursive # no value passed and self.recursive exists
+        elif self.recursive is not None: recv = self.recursive # no value passed but self.recursive exists
         else: recv = True
         
         # get all image paths to build palette from    
@@ -167,6 +170,8 @@ class Tiles:
         methods_to_run = _get_methods_from_param(method)
 
         for m in methods_to_run:
+            converted_palettes[m] = {}
+
             for k, v in self.palettes[m].items():
                 converted_palettes[m][k] = str(Path(v).relative_to(Path.cwd(), walk_up=True))
 
@@ -175,4 +180,4 @@ class Tiles:
     # setters
     @validate_call
     def set_min_trans_pct(self, tpct: float):
-        self.MAX_TRANS_PCT = tpct
+        self.MIN_TRANS_PCT = tpct
