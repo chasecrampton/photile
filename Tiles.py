@@ -1,62 +1,20 @@
+import math
 from pathlib import Path
-from PIL import Image, ImageStat, UnidentifiedImageError
-import json
+from PIL import Image, ImageStat
 
-#? TYPE CHECKING
-from typing import Literal, Annotated, TypeIs, get_args
-from pydantic import TypeAdapter, validate_call, Field, ValidationError
-
-PaletteMethod = Literal["median", "mean", "rms"]
-PaletteDict = dict[str, Path | str]
-PaletteInput = Path | str | dict[PaletteMethod, PaletteDict] | PaletteDict
-Method = PaletteMethod | Literal["all"]
-
-palette_validator = TypeAdapter(type=dict[PaletteMethod, PaletteDict] | PaletteDict)
-
-def _is_nested_palette(data: dict[PaletteMethod, PaletteDict] | PaletteDict,) -> TypeIs[dict[PaletteMethod, PaletteDict]]:
-    first_val = next(iter(data.values()), None)
-    return isinstance(first_val, dict)
+from pydantic import validate_call, ValidationError
+from helper import PaletteMethod, PaletteDict, JsonPaletteDict, PaletteInput, Method, Percentage, palette_validator, _get_methods_from_param, _is_nested_dict, RGB, rgb_validator
 
 VALID_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tiff"}
 
-#! TESTING
-rel_pathlib = Path("/Users/chasecrampton/Downloads/photile/assets/block/acacia_door_bottom.png").relative_to(
-    Path.cwd(), walk_up=True
-)
-print(Path.cwd())
-print(rel_pathlib)
-
-def _get_methods_from_param(method: tuple[PaletteMethod, ...] | Method) -> tuple[PaletteMethod, ...]:
-        methods_to_run: tuple[PaletteMethod, ...]
-
-        if method == "all":
-            methods_to_run = get_args(PaletteMethod)
-        elif isinstance(method, tuple):
-            methods_to_run = method
-        else:
-            methods_to_run = (method,)
-
-        return methods_to_run
-
 class Tiles:
-    MIN_TRANS_PCT: float
-    recursive: bool
-    default_method: PaletteMethod
-
     palettes: dict[PaletteMethod, PaletteDict]
 
-    @validate_call
-    def __init__(self, default_method: PaletteMethod = "median", *, image_dir: Path, recursive: bool = True, min_trans_pct: Annotated[float, Field(gt=0, lt=1)] = 0.3) -> None:
-        self.set_min_trans_pct(min_trans_pct)
-        self.default_method = default_method
-        self.recursive = recursive
+    def __init__(self):
         self.palettes = {}
 
-        if image_dir:
-            self.build_palette(image_dir, default_method, recursive=recursive)
-
     @validate_call
-    def load_palette(self, source: PaletteInput, method: PaletteMethod = "median", *, overwrite: bool):
+    def load_palette(self, source: PaletteInput, method: PaletteMethod = "median", *, overwrite: bool = False):
         """
         Loads a palette from a dict or json file
 
@@ -65,7 +23,7 @@ class Tiles:
         `overwrite = False` will update it with the laoded palette isntead 
         """
         
-        data: dict[PaletteMethod, PaletteDict] | PaletteDict
+        data: dict[PaletteMethod, PaletteDict] | PaletteDict = {}
 
         # if its a Path/str to json and not a dict
         if isinstance(source, (Path, str)):
@@ -78,8 +36,23 @@ class Tiles:
                 raise ValueError(f"Unsupported extension '{path.suffix}'. Expected '.json'.")
 
             try:
-                # Parses JSON and validates the schema in one Rust-backed step
-                data = palette_validator.validate_json(path.read_bytes())
+                # Parses JSON and validates the schema in one step
+                json_data = palette_validator.validate_json(path.read_bytes())
+                converted_data: dict[PaletteMethod, JsonPaletteDict] = {}
+
+                if _is_nested_dict(json_data):
+                    converted_data = json_data
+                else:
+                    converted_data[method] = json_data
+
+                for m in converted_data:
+                    data[m] = {}
+                    
+                    for k, v in converted_data[m].items():
+                        # convert key to RGB tuple and validate it
+                        newk: RGB = rgb_validator.validate_python(tuple(map(int, k.split(","))))
+
+                        data[m][newk] = Path(v).resolve()
 
             except ValidationError as e:
                 raise ValueError(f"Invalid palette data in {path}: {e}") from e
@@ -93,36 +66,58 @@ class Tiles:
             return self.palettes
 
         # assign self.palettes based on data structure
-        if _is_nested_palette(data):
+        if _is_nested_dict(data):
             # dict[PaletteMethod, PaletteDict]
-            if overwrite: self.palettes = data
-            else: self.palettes.update(data)
+            for m in data.keys():
+                if overwrite: self.palettes[m] = data[m]
+
+                # inits palettes[m] if it doesn't exist and then updates it
+                else: self.palettes.setdefault(m, {}).update(data[m])
         else:
             # PaletteDict {str: Path | str}
             if overwrite: self.palettes[method] = data
-            else: self.palettes[method].update(data)
+            else: self.palettes.setdefault(method, {}).update(data)
 
         return self.palettes
 
     @validate_call
-    def build_palette(self, image_dir: Path, method: tuple[PaletteMethod, ...] | Method = "median", recursive: bool | None = None, skip_trans = True, quiet: bool = True):
+    def build_palette(
+            self,
+            image_dir: Path,
+            method: tuple[PaletteMethod, ...] | Method = "median",
+            *,
+            recursive: bool = True,
+            min_pixel_opacity: Percentage = 0.30,
+            min_tile_opacity: Percentage = 0,
+            quiet: bool = True
+        ):
         """
-        Reads a directory of images and builds a palette of the average colors based off of it
+        Build color palettes from a directory of tile images.
+
+        Args:
+            image_dir: Directory containing the tile images.
+            method: Color calculation method or tuple of methods.
+                Use "all" to build palettes for every supported method.
+            recursive: Whether to include subdirectories. Defaults to the
+                Tiles instance's recursive setting if None.
+            min_pixel_opacity: Minimum pixel opacity required for a pixel
+                to contribute to the tile's representative color.
+            min_tile_opacity: Minimum overall tile opacity required for
+                inclusion in the palette. May be left at 0 when using
+                tile_background="average" in Photile.render, which fills
+                transparent areas with the tile's representative color.
+            quiet: Whether to suppress progress output.
         """
-        
-        # if something passed, use it
-        # if nothing passed, use self.recursive
-        # if no self.recursive, use True
-        recv: bool
-        if recursive is not None: recv = recursive # value passed
-        elif self.recursive is not None: recv = self.recursive # no value passed but self.recursive exists
-        else: recv = True
+
+        if not image_dir.exists(): raise FileNotFoundError(image_dir)
+        if not image_dir.is_dir(): raise NotADirectoryError(image_dir) 
+            
         
         # get all image paths to build palette from    
         files = [
             p for p in (
-                image_dir.rglob("*") if recv
-                else image_dir.glob("*")
+                    image_dir.rglob("*") if recursive
+                    else image_dir.glob("*")
                 )
             if p.is_file() and p.suffix.lower() in VALID_EXTENSIONS
         ]
@@ -140,24 +135,32 @@ class Tiles:
 
                     # handle transparency
                     alpha = im.getchannel("A")
-                    threshold = int(max(0.0, min(1.0, self.MIN_TRANS_PCT)) * 255)
+
+                    # calculate average alpha of tile and skip if it is below min_tile_opacity
+                    # using mean[0] because image only has 1 channel
+                    if (ImageStat.Stat(alpha).mean[0] / 255) < min_tile_opacity: continue
+
+                    # get max between 1 and min_pixel_opacity on the alpha scale
+                    # ignore transparent pixels (alpha=0)
+                    threshold = max(1, math.ceil(min_pixel_opacity * 255))
                     split = min(256, threshold)
-                    mask = alpha.point([0] * split + [255] * (256 - split))
+                    mask = alpha.point(([0] * split) + ([255] * (256 - split)))
+
+                    # skip tiles that have no pixels meeting min_pixel_opacity
+                    if mask.getbbox() is None: continue
 
                     stat = ImageStat.Stat(im, mask=mask)
 
                     for m in methods_to_run:
-                        # get average color by [method]
-                        avg_color = getattr(stat, m)[:3] # [R,G,B,A]
-                        k = ",".join(str(round(n) for n in avg_color))
 
-                        # save as "R,G,B": "Path"
-                        self.palettes[m][k] = files[i].resolve()
+                        # get average color by [method] and round it then turn it into a tuple
+                        # same as avg_color = stat[m][:3]
+                        avg_color = tuple(map(round, getattr(stat, m)[:3])) # [R,G,B,A]
+                
+                        # init method palette if it doesn't exist and save as {(R,G,B): Path}
+                        self.palettes.setdefault(m, {})[avg_color] = files[i].resolve()
 
                     if not quiet: print(f"({i+1}/{num_files}) ", fn)
-                else:
-                    num_files -= 1
-            
 
     @validate_call
     def export_palette(self, method: tuple[PaletteMethod, ...] | Method = "all"):
@@ -170,14 +173,11 @@ class Tiles:
         methods_to_run = _get_methods_from_param(method)
 
         for m in methods_to_run:
-            converted_palettes[m] = {}
+            if m in self.palettes:
+                converted_palettes[m] = {}
 
-            for k, v in self.palettes[m].items():
-                converted_palettes[m][k] = str(Path(v).relative_to(Path.cwd(), walk_up=True))
+                for k, v in self.palettes[m].items():
+                    newk = ",".join(map(str, k))
+                    converted_palettes[m][newk] = str(Path(v).resolve().relative_to(Path.cwd(), walk_up=True))
 
         return converted_palettes
-
-    # setters
-    @validate_call
-    def set_min_trans_pct(self, tpct: float):
-        self.MIN_TRANS_PCT = tpct
